@@ -48,6 +48,54 @@ title_bold <- theme(plot.title = element_text(face = "bold", size = rel(1.2),
 legend_left <- theme(legend.justification = "left", legend.location = "plot")
 # Legend titles say what each guide is coded by, e.g. "Type (line):".
 type_lab <- "Type (line):"
+
+# Journal rule: line types and symbols are explained in the figure (legend or
+# a label next to the line), never only in the caption. The dotted nominal-
+# level line is therefore one more level of the "Type (line)" scale, so it
+# gets a legend key next to Simulated and Calculated. Other reference lines
+# (80% power, N = 700, change point t1, ...) carry a text label in the panel.
+alpha_lab <- "Nominal α = 0.025"
+ref_levels <- function(lab = alpha_lab) c("Simulated", "Calculated", lab)
+# Line-type and colour scales of Simulated / Calculated / reference line.
+type_scales <- function(lab = alpha_lab) {
+  lv <- ref_levels(lab)
+  list(
+    scale_linetype_manual(values = setNames(c(1, 2, 3), lv), breaks = lv),
+    scale_color_manual(values = setNames(c(type_cols, ref_line_col), lv),
+                       breaks = lv)
+  )
+}
+# The reference line itself; data may carry a panel column and its own yint
+# (e.g. alpha = 0.025 or 0.05 by column). colour = FALSE maps the line type
+# only, for figures whose colour scale codes something else.
+alpha_hline <- function(data = data.frame(yint = 0.025), lab = alpha_lab,
+                        colour = TRUE) {
+  data$type <- factor(lab, levels = ref_levels(lab))
+  if (colour) {
+    geom_hline(data = data, aes(yintercept = yint, linetype = type, color = type),
+               inherit.aes = FALSE)
+  } else {
+    geom_hline(data = data, aes(yintercept = yint, linetype = type),
+               color = ref_line_col, inherit.aes = FALSE)
+  }
+}
+# Grey text label written along a reference line (size in mm, as geom_text).
+ref_text_size <- 4.5
+
+# Every manuscript figure is written three times: PNG (for the working draft
+# and Overleaf), EPS (vector; cairo, so Unicode and plotmath glyphs are
+# embedded) and TIFF (600 dpi, LZW) for the journal. No manuscript figure uses
+# transparency, so the EPS has no rasterised parts.
+save_fig <- function(file, plot, width, height, dpi = 300) {
+  stem <- sub("\\.png$", "", file)
+  ggsave(paste0(stem, ".png"), plot, width = width, height = height,
+         dpi = dpi, bg = "white")
+  ggsave(paste0(stem, ".eps"), plot, width = width, height = height,
+         device = grDevices::cairo_ps, fallback_resolution = 600, bg = "white")
+  ggsave(paste0(stem, ".tiff"), plot, width = width, height = height,
+         dpi = 600, device = "tiff", compression = "lzw",
+         bg = "white")
+}
 # House theme: panel titles, facet strips and legend text at the base size
 # (theme_minimal shrinks strips and legend text to 0.8x). Panel titles are
 # grey, so in stacked panels they are not read as the x title of the panel
@@ -397,14 +445,8 @@ plot_sides_grid <- function(results_df, scen, theo_kind = c("2p", "mp")) {
       group = interaction(tau_label, type)
     )
   ) +
-    geom_hline(
-      data = ref_lines,
-      aes(yintercept = yint),
-      linetype = "dotted",
-      color = ref_line_col,
-      alpha = 0.7,
-      inherit.aes = FALSE
-    ) +
+    # the level differs by column (stated in the panel titles)
+    alpha_hline(ref_lines, lab = "Nominal α") +
     geom_line(aes(linetype = type, color = type)) +
     geom_point(aes(shape = tau_label, color = type), size = pt_size, key_glyph = draw_key_pointpath) +
     guides(
@@ -416,8 +458,7 @@ plot_sides_grid <- function(results_df, scen, theo_kind = c("2p", "mp")) {
     ) +
     facet_wrap(~panel, ncol = 2, labeller = label_parsed) +
     theme_house() +
-    scale_linetype_manual(values = c("Simulated" = 1, "Calculated" = 2)) +
-    scale_color_manual(values = type_cols) +
+    type_scales("Nominal α") +
     scale_shape_manual(values = shape_pal) +
     labs(
       title = if (scen == "S1_hr1_varies") {
@@ -452,7 +493,7 @@ if (file.exists(results_sides_path)) {
   results_sides <- readRDS(results_sides_path)
   for (sc in c("S1_hr1_varies", "S2_hr2_varies")) {
     tag <- if (sc == "S1_hr1_varies") "s1" else "s2"
-    ggsave(
+    save_fig(
       sprintf("res/plot_sides_%s.png", tag),
       plot_sides_grid(results_sides, sc, "2p"),
       width = 11,
@@ -515,6 +556,7 @@ plot_dunnett <- function(results_df) {
         group = interaction(method, type)
       )
     ) +
+      alpha_hline() +
       geom_line(aes(linetype = type, color = type)) +
       geom_point(aes(shape = method, color = type), size = pt_size, key_glyph = draw_key_pointpath) +
       guides(
@@ -525,8 +567,7 @@ plot_dunnett <- function(results_df) {
       ) +
       facet_wrap(~t1_label, ncol = 1, labeller = label_parsed) +
       theme_house() +
-      scale_linetype_manual(values = c("Simulated" = 1, "Calculated" = 2)) +
-      scale_color_manual(values = type_cols) +
+      type_scales() +
       scale_shape_manual(values = shape_pal, drop = FALSE) +
       labs(
         x = xlab,
@@ -534,12 +575,6 @@ plot_dunnett <- function(results_df) {
         shape = "Method (shape):",
         linetype = type_lab,
         color = type_lab
-      ) +
-      geom_hline(
-        yintercept = 0.025,
-        linetype = "dotted",
-        color = ref_line_col,
-        alpha = 0.7
       ) +
       # same y range in both columns, so they share one y axis
       coord_cartesian(ylim = c(0, 1)) +
@@ -564,14 +599,28 @@ plot_dunnett <- function(results_df) {
   )
 }
 
+# Two-piece dunnett results.
 results_dunnett <- readRDS("res/results_dunnett_multi_tau.rds")
-ggsave(
+save_fig(
   "res/plot_dunnett.png",
   plot_dunnett(results_dunnett),
   width = fig_width,
   height = 13,
   dpi = 300
 )
+
+# Multi-piece dunnett results (same schema as two-piece).
+results_dunnett_mp_path <- "res/results_dunnett_multi_tau_multipiece.rds"
+if (file.exists(results_dunnett_mp_path)) {
+  results_dunnett_mp <- readRDS(results_dunnett_mp_path)
+  ggsave(
+    "res/plot_dunnett_multipiece.png",
+    plot_dunnett(results_dunnett_mp),
+    width = fig_width,
+    height = 13,
+    dpi = 300
+  )
+}
 
 ################################################################################
 # Block 4: GSD Multiple RMST (H01 and H02 strategies)
@@ -612,6 +661,7 @@ plot_gsd_multi <- function(results_df) {
         group = interaction(t1_label, type)
       )
     ) +
+      alpha_hline() +
       geom_line(aes(linetype = type, color = type)) +
       geom_point(aes(shape = t1_label, color = type), size = pt_size, key_glyph = draw_key_pointpath) +
       guides(
@@ -621,8 +671,7 @@ plot_gsd_multi <- function(results_df) {
         shape = guide_legend(override.aes = shape_key)
       ) +
       theme_house() +
-      scale_linetype_manual(values = c("Simulated" = 1, "Calculated" = 2)) +
-      scale_color_manual(values = type_cols) +
+      type_scales() +
       scale_shape_manual(values = shape_pal, labels = t1_expr, drop = FALSE) +
       labs(
         title = title,
@@ -631,12 +680,6 @@ plot_gsd_multi <- function(results_df) {
         shape = "Change point (shape):",
         linetype = type_lab,
         color = type_lab
-      ) +
-      geom_hline(
-        yintercept = 0.025,
-        linetype = "dotted",
-        color = ref_line_col,
-        alpha = 0.7
       ) +
       # same y range in every panel, so the two columns share one y axis
       coord_cartesian(ylim = c(0, 1)) +
@@ -691,7 +734,7 @@ plot_gsd_multi <- function(results_df) {
 }
 
 results_gsd_multi <- readRDS("res/results_gsd_multi_rmst_accrual.rds")
-ggsave(
+save_fig(
   "res/plot_gsd_multi_accrual.png",
   plot_gsd_multi(results_gsd_multi),
   width = fig_width,
@@ -753,11 +796,17 @@ plot_example_designs <- function(results_grid) {
     facet_wrap(~scenario, nrow = 1) +
     scale_x_continuous(breaks = seq(300, 1000, 100)) +
     geom_vline(xintercept = 700, linetype = "dotted", color = ref_line_col) +
-    geom_hline(
-      yintercept = 0.8,
-      linetype = "dotted",
-      color = ref_line_col,
-      alpha = 0.7
+    geom_hline(yintercept = 0.8, linetype = "dotted", color = ref_line_col) +
+    # the reference lines are named in the panel, not in the caption; the
+    # labels go in the waning panel, where the space next to them is empty
+    geom_text(
+      data = tibble(scenario = factor(levels(plot_data$scenario)[2],
+                                      levels = levels(plot_data$scenario)),
+                    x = c(700, -Inf), y = c(-Inf, 0.8), angle = c(90, 0),
+                    hjust = c(-0.05, -0.05), vjust = c(-0.6, -0.5),
+                    lab = c("N = 700", "80% power")),
+      aes(x = x, y = y, label = lab, angle = angle, hjust = hjust, vjust = vjust),
+      size = ref_text_size, color = ref_line_col, inherit.aes = FALSE
     ) +
     labs(
       title = "Case study: three-piece PFS trial",
@@ -782,7 +831,7 @@ plot_example_designs <- function(results_grid) {
 results_example_grid_path <- "res/results_example_grid.rds"
 if (file.exists(results_example_grid_path)) {
   results_example_grid <- readRDS(results_example_grid_path)
-  ggsave(
+  save_fig(
     "res/plot_example_designs.png",
     plot_example_designs(results_example_grid),
     width = fig_width,
@@ -857,7 +906,7 @@ plot_example_survival <- function() {
     theme(legend.key.width = unit(2.6, "lines"))
 }
 
-ggsave(
+save_fig(
   "res/plot_example_survival.png",
   plot_example_survival(),
   width = fig_width,
@@ -873,7 +922,9 @@ plot_example_sweep <- function(
   xlab,
   title,
   design_x,
-  draw_alpha = FALSE
+  draw_alpha = FALSE,
+  design_lab = NULL,
+  design_lab_top = FALSE
 ) {
   plot_data <- results_sweep %>%
     mutate(
@@ -911,12 +962,16 @@ plot_example_sweep <- function(
     scale_shape_manual(values = tau_shapes) +
     scale_color_manual(values = tau_cols) +
     geom_vline(xintercept = design_x, linetype = "dotted", color = ref_line_col) +
-    geom_hline(
-      yintercept = 0.8,
-      linetype = "dotted",
-      color = ref_line_col,
-      alpha = 0.7
-    ) +
+    geom_hline(yintercept = 0.8, linetype = "dotted", color = ref_line_col) +
+    # every reference line is named in the panel, not in the caption:
+    # design_lab along the vertical line (plotmath; at the top of the panel if
+    # design_lab_top, else at the bottom), "80% power" above the horizontal one
+    annotate("text", x = design_x, y = if (design_lab_top) Inf else -Inf,
+             label = design_lab, parse = TRUE, angle = 90,
+             hjust = if (design_lab_top) 1.05 else -0.05, vjust = -0.6,
+             size = ref_text_size, color = ref_line_col) +
+    annotate("text", x = -Inf, y = 0.8, label = "80% power", hjust = -0.05,
+             vjust = -0.5, size = ref_text_size, color = ref_line_col) +
     labs(
       title = title,
       x = xlab,
@@ -939,12 +994,10 @@ plot_example_sweep <- function(
 
   if (draw_alpha) {
     p <- p +
-      geom_hline(
-        yintercept = 0.025,
-        linetype = "dotted",
-        color = ref_line_col,
-        alpha = 0.7
-      )
+      geom_hline(yintercept = 0.025, linetype = "dotted", color = ref_line_col) +
+      annotate("text", x = -Inf, y = 0.025, label = "alpha == 0.025",
+               parse = TRUE, hjust = -0.05, vjust = -0.5,
+               size = ref_text_size, color = ref_line_col)
   }
   p
 }
@@ -953,7 +1006,7 @@ plot_example_sweep <- function(
 results_example_grid_hr_path <- "res/results_example_grid_hr.rds"
 if (file.exists(results_example_grid_hr_path)) {
   results_example_grid_hr <- readRDS(results_example_grid_hr_path)
-  ggsave(
+  save_fig(
     "res/plot_example_designs_hr.png",
     plot_example_sweep(
       results_example_grid_hr,
@@ -961,7 +1014,10 @@ if (file.exists(results_example_grid_hr_path)) {
       xlab = "Hazard ratio (constant across pieces)",
       title = "Case study: constant hazard ratio",
       design_x = 1,
-      draw_alpha = TRUE
+      draw_alpha = TRUE,
+      # all curves meet at alpha at HR = 1, so this label goes at the top
+      design_lab = '"HR = 1"',
+      design_lab_top = TRUE
     ),
     width = 10,
     height = 6,
@@ -973,7 +1029,7 @@ if (file.exists(results_example_grid_hr_path)) {
 results_example_grid_t1_path <- "res/results_example_grid_t1.rds"
 if (file.exists(results_example_grid_t1_path)) {
   results_example_grid_t1 <- readRDS(results_example_grid_t1_path)
-  ggsave(
+  save_fig(
     "res/plot_example_designs_t1.png",
     plot_example_sweep(
       results_example_grid_t1,
@@ -981,12 +1037,176 @@ if (file.exists(results_example_grid_t1_path)) {
       xlab = expression("First change point " * t[1] * " (months)"),
       title = expression(bold("Case study: first change point " * t[1] * " (sustained benefit)")),
       design_x = 6,
-      draw_alpha = FALSE
+      draw_alpha = FALSE,
+      design_lab = '"design value " * t[1] == 6'
     ),
     width = 10,
     height = 6,
     dpi = 300
   )
+}
+
+################################################################################
+# Block 7: GSD estimation of RMST (analysis-stage plug-in, gsdEstimationRMST.R)
+# Three panels:
+#   A. The 10 unique entries of the 4x4 covariance matrix of
+#      (delta_I(tau1), delta_I(tau2), delta_F(tau1), delta_F(tau2)):
+#      empirical vs Greenwood plug-in vs analytic PWE, grouped by block.
+#      The cross block sitting on the final block is the independent-increments
+#      property cov(interim, final) = var(final).
+#   B. Interim vs final RMST difference per replication, with the empirical
+#      cross-stage correlation against sqrt(fhat) = sqrt(V_final / V_interim).
+#   C. Mature-cohort interim estimator: enrollment-based (unbiased) vs
+#      outcome-based cohort definition (selection bias), control arm.
+################################################################################
+
+plot_gsd_estimation <- function(out) {
+  tau1_lab <- paste0("\u03c4\u2081 = ", out$pars$taus[1])
+  tau2_lab <- paste0("\u03c4\u2082 = ", out$pars$taus[2])
+
+  # --- Panel A: covariance entries, three estimates side by side -------------
+  nm <- c("I(\u03c4\u2081)", "I(\u03c4\u2082)", "F(\u03c4\u2081)", "F(\u03c4\u2082)")
+  pairs <- rbind(
+    c(1, 1), c(1, 2), c(2, 2), # interim block
+    c(1, 3), c(1, 4), c(2, 3), c(2, 4), # cross block
+    c(3, 3), c(3, 4), c(4, 4) # final block
+  )
+  block <- rep(
+    c("Interim block V\u2081", "Cross block", "Final block V\u2082"),
+    c(3, 4, 3)
+  )
+  mats <- list(
+    "Empirical (4000 reps)" = out$emp_cov,
+    "Greenwood plug-in (mean)" = out$plug_block$Sigma,
+    "Analytic PWE" = out$theo_block$Sigma
+  )
+  dfA <- purrr::map_dfr(names(mats), function(k) {
+    tibble(
+      method = k,
+      entry = paste0(nm[pairs[, 1]], " \u00b7 ", nm[pairs[, 2]]),
+      block = block,
+      value = mats[[k]][pairs] * 1e3
+    )
+  }) %>%
+    mutate(
+      entry = factor(entry, levels = unique(entry)),
+      block = factor(block, levels = unique(block)),
+      method = factor(method, levels = names(mats))
+    )
+
+  pA <- ggplot(dfA, aes(entry, value, shape = method)) +
+    geom_point(position = position_dodge(width = 0.55), size = 2.4) +
+    facet_grid(~block, scales = "free_x", space = "free_x") +
+    theme_house() +
+    scale_shape_manual(values = c(16, 17, 3)) +
+    labs(
+      x = NULL,
+      y = expression("Covariance " %*% 10^3),
+      shape = NULL,
+      title = "Covariance structure of the interim/final RMST differences"
+    ) +
+    theme(
+      legend.position = "bottom",
+      axis.text.x = element_text(angle = 30, hjust = 1)
+    ) +
+    legend_tight
+
+  # --- Panel B: interim vs final scatter, corr vs sqrt(fhat) -----------------
+  dfB <- bind_rows(
+    tibble(
+      tau = tau1_lab,
+      interim = out$reps$delta_I1,
+      final = out$reps$delta_F1
+    ),
+    tibble(
+      tau = tau2_lab,
+      interim = out$reps$delta_I2,
+      final = out$reps$delta_F2
+    )
+  )
+  annB <- out$corr_comparison %>%
+    mutate(
+      tau = c(tau1_lab, tau2_lab),
+      label = sprintf(
+        "r == %.3f~~~sqrt(hat(f)) == %.3f",
+        empirical, sqrt_fhat
+      )
+    )
+
+  pB <- ggplot(dfB, aes(interim, final)) +
+    geom_point(alpha = 0.15, size = 0.6, color = "grey30") +
+    geom_text(
+      data = annB,
+      aes(x = -Inf, y = Inf, label = label),
+      hjust = -0.08, vjust = 1.6, parse = TRUE, size = 4.2,
+      inherit.aes = FALSE
+    ) +
+    facet_wrap(~tau, scales = "free") +
+    theme_house() +
+    labs(
+      x = expression("Interim " * hat(delta)[1](tau)),
+      y = expression("Final " * hat(delta)[2](tau)),
+      title = "Cross-stage dependence and estimated information fraction"
+    )
+
+  # --- Panel C: mature-cohort definitions ------------------------------------
+  dfC <- bind_rows(
+    tibble(
+      cohort = "Enrollment-based (correct)",
+      est = out$reps$est_mature
+    ),
+    tibble(
+      cohort = "Outcome-based (selection bias)",
+      est = out$reps$est_biased
+    )
+  )
+  pC <- ggplot(dfC, aes(est, fill = cohort, linetype = cohort)) +
+    geom_density(alpha = 0.35, color = "black") +
+    geom_vline(
+      xintercept = out$mature$theta_true,
+      linetype = "dashed", color = "black"
+    ) +
+    annotate(
+      "text",
+      x = out$mature$theta_true, y = Inf,
+      label = paste0(" true \u03b8(\u03c4\u2081) = ",
+                     sprintf("%.2f", out$mature$theta_true)),
+      hjust = -0.05, vjust = 1.6, size = 4.2
+    ) +
+    theme_house() +
+    scale_fill_manual(values = c("grey30", "grey80")) +
+    scale_linetype_manual(values = c(1, 2)) +
+    labs(
+      x = paste0(
+        "Interim control-arm RMST estimate (", tau1_lab, ")"
+      ),
+      y = "Density",
+      fill = NULL,
+      linetype = NULL,
+      title = "Mature-cohort interim estimator: cohort definition matters"
+    ) +
+    theme(legend.position = "bottom") +
+    legend_tight +
+    # two long labels under half the page: one per row
+    guides(fill = guide_legend(ncol = 1), linetype = guide_legend(ncol = 1))
+
+  pA / (pB | pC) +
+    plot_annotation(tag_levels = "A") &
+    theme(plot.title = element_text(size = base_font - 2))
+}
+
+results_gsd_est_path <- "res/results_gsd_estimation_rmst.rds"
+if (file.exists(results_gsd_est_path)) {
+  results_gsd_est <- readRDS(results_gsd_est_path)
+  if (!is.null(results_gsd_est$reps)) {
+    ggsave(
+      "res/plot_gsd_estimation.png",
+      plot_gsd_estimation(results_gsd_est),
+      width = 12,
+      height = 8,
+      dpi = 300
+    )
+  }
 }
 
 ################################################################################
@@ -1033,6 +1253,7 @@ plot_gsd_estimation_sweep <- function(results_df, scen) {
         group = interaction(t1_label, type)
       )
     ) +
+      alpha_hline() +
       geom_line(aes(linetype = type, color = type)) +
       geom_point(aes(shape = t1_label, color = type), size = pt_size, key_glyph = draw_key_pointpath) +
       guides(
@@ -1042,8 +1263,7 @@ plot_gsd_estimation_sweep <- function(results_df, scen) {
         shape = guide_legend(override.aes = shape_key)
       ) +
       theme_house() +
-      scale_linetype_manual(values = c("Simulated" = 1, "Calculated" = 2)) +
-      scale_color_manual(values = type_cols) +
+      type_scales() +
       scale_shape_manual(values = shape_pal, labels = t1_expr, drop = FALSE) +
       labs(
         title = title,
@@ -1052,12 +1272,6 @@ plot_gsd_estimation_sweep <- function(results_df, scen) {
         shape = "Change point (shape):",
         linetype = type_lab,
         color = type_lab
-      ) +
-      geom_hline(
-        yintercept = 0.025,
-        linetype = "dotted",
-        color = ref_line_col,
-        alpha = 0.7
       ) +
       theme(legend.position = "none")
   }
@@ -1179,7 +1393,7 @@ if (file.exists(results_gsd_est_sweep_path)) {
   results_gsd_est_sweep <- readRDS(results_gsd_est_sweep_path)
   # One figure per scenario: s1 = diminishing, s2 = delayed effect.
   for (i in seq_along(scen_levels)) {
-    ggsave(
+    save_fig(
       sprintf("res/plot_gsd_estimation_accrual_s%d.png", i),
       plot_gsd_estimation_sweep(results_gsd_est_sweep, scen_levels[i]),
       width = fig_width,
@@ -1246,6 +1460,8 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
         group = interaction(shape, mode, type)
       )
     ) +
+      # colour codes the analysis here, so the reference line maps line type only
+      alpha_hline(colour = FALSE) +
       geom_line(aes(linetype = type, color = mode)) +
       geom_point(
         data = function(d) d[d$type == "Simulated", ],
@@ -1259,7 +1475,8 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
         shape = guide_legend(override.aes = shape_key)
       ) +
       theme_house() +
-      scale_linetype_manual(values = c("Simulated" = 1, "Calculated" = 2)) +
+      scale_linetype_manual(values = setNames(c(1, 2, 3), ref_levels()),
+                            breaks = ref_levels()) +
       scale_color_manual(values = mode_cols, labels = mode_labels_expr) +
       scale_shape_manual(values = accrual_shapes, drop = FALSE) +
       labs(
@@ -1270,12 +1487,6 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
         linetype = "Type (line):",
         color = "Analysis (colour):"
       ) +
-      geom_hline(
-        yintercept = alpha_nom,
-        linetype = "dotted",
-        color = ref_line_col,
-        alpha = 0.7
-      ) +
       # same y range in every line panel, so the top row can share one y axis
       coord_cartesian(ylim = c(0, 1)) +
       theme(legend.position = "none")
@@ -1283,6 +1494,17 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
 
   # The null magnified: empirical alpha of H01 with 95% binomial intervals,
   # simulated (solid points) vs the analytical prediction (crosses).
+  # Legend key of the simulated points: the point on its capped CI bar.
+  draw_key_point_ci <- function(data, params, size) {
+    pt <- draw_key_point(data, params, size)
+    if (!identical(as.numeric(data$shape), 16)) return(pt)
+    gp <- grid::gpar(col = data$colour, lwd = 0.5 * .pt, lineend = "butt")
+    grid::grobTree(
+      grid::segmentsGrob(0.5, 0.1, 0.5, 0.9, gp = gp),
+      grid::segmentsGrob(c(0.3, 0.3), c(0.1, 0.9), c(0.7, 0.7), c(0.1, 0.9), gp = gp),
+      pt
+    )
+  }
   null_panel <- function(df, xlab) {
     dd <- df %>%
       filter(hr == 1) %>%
@@ -1314,11 +1536,14 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
       geom_point(
         aes(shape = type),
         size = pt_size,
-        position = position_dodge(width = 0.5)
+        position = position_dodge(width = 0.5),
+        key_glyph = draw_key_point_ci
       ) +
       theme_house() +
       scale_color_manual(values = mode_cols, labels = mode_labels_expr) +
-      scale_shape_manual(values = c("Simulated" = 16, "Calculated" = 4)) +
+      scale_shape_manual(values = c("Simulated" = 16, "Calculated" = 4),
+                         labels = c("Simulated" = "Simulated (95% CI)",
+                                    "Calculated" = "Calculated")) +
       labs(
         title = expression("Type I error of " * H["01"] * " (HR = 1)"),
         x = xlab,
@@ -1326,12 +1551,8 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
         color = "Analysis",
         shape = "Type"
       ) +
-      geom_hline(
-        yintercept = alpha_nom,
-        linetype = "dotted",
-        color = ref_line_col,
-        alpha = 0.7
-      ) +
+      # same dotted nominal-level line as in the other panels (legend: Type)
+      geom_hline(yintercept = alpha_nom, linetype = "dotted", color = ref_line_col) +
       theme(legend.position = "none")
   }
 
@@ -1359,20 +1580,18 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
   # two columns of guides only fit the 11 in width with tighter key spacing
   tight <- theme(legend.key.spacing.x = unit(12, "pt"))
   p_leg <- power_panel(df, "H01", NULL, NULL)
+  # one guide per row: with the nominal-level key the Type row no longer
+  # fits next to another guide in the 11 in width
   legend <- legend_grid(list(
-    list(
-      one_guide(p_leg + guides(shape = "none", linetype = "none"), tight),
-      one_guide(p_leg + guides(shape = "none", color = "none"), tight)
-    ),
-    list(
-      one_guide(p_leg + guides(color = "none", linetype = "none"), tight),
-      one_guide(
-        null_panel(df, NULL) + guides(color = "none") +
-          labs(shape = "Bottom-right:"),
-        tight
-      )
-    )
-  ), gap = 0.3)
+    list(one_guide(p_leg + guides(shape = "none", linetype = "none"), tight)),
+    list(one_guide(p_leg + guides(shape = "none", color = "none"), tight)),
+    list(one_guide(p_leg + guides(color = "none", linetype = "none"), tight)),
+    list(one_guide(
+      null_panel(df, NULL) + guides(color = "none") +
+        labs(shape = "Bottom-right:"),
+      tight
+    ))
+  ))
 
   combine_single(
     title = "Study 5: non-uniform accrual",
@@ -1380,7 +1599,7 @@ plot_gsd_accrual_misspec <- function(results_df, scen) {
     panels = panels,
     legend = legend,
     suffix = sprintf(", \u03C4 = (%d, %d)", tau1, tau2),
-    rel_heights = c(0.05, 0.045, 1, 0.13)
+    rel_heights = c(0.05, 0.045, 1, 0.25)
   )
 }
 
@@ -1389,11 +1608,11 @@ if (file.exists(results_misspec_path)) {
   results_misspec <- readRDS(results_misspec_path)
   # One figure per scenario: s1 = diminishing, s2 = delayed effect.
   for (i in seq_along(scen_levels)) {
-    ggsave(
+    save_fig(
       sprintf("res/plot_gsd_accrual_misspec_s%d.png", i),
       plot_gsd_accrual_misspec(results_misspec, scen_levels[i]),
       width = fig_width,
-      height = 11,
+      height = 12,
       dpi = 300
     )
   }
@@ -1507,6 +1726,9 @@ plot_cross_tau_rho <- function(results_df) {
       )
     ggplot(dd, aes(x = T_int, y = value, group = interaction(entry, type))) +
       geom_hline(yintercept = 1, linetype = "dotted", color = ref_line_col) +
+      # named in the panel: the dotted key of the legend is the final rho_2
+      annotate("text", x = -Inf, y = 1, label = "ratio = 1", hjust = -0.05,
+               vjust = -0.5, size = ref_text_size, color = ref_line_col) +
       geom_line(aes(color = type, linetype = type)) +
       # key: the point on a line segment, so each shape names a curve
       geom_point(
@@ -1589,7 +1811,7 @@ plot_cross_tau_rho <- function(results_df) {
 accrual_rho <- 72 # A in sim_cross_tau_rho.R
 results_rho_path <- "res/results_cross_tau_rho.rds"
 if (file.exists(results_rho_path)) {
-  ggsave(
+  save_fig(
     "res/plot_cross_tau_rho.png",
     plot_cross_tau_rho(readRDS(results_rho_path)),
     width = fig_width,
@@ -1614,7 +1836,7 @@ if (file.exists(results_rho_path)) {
 # Every line, point shape and the shaded band has a legend key; the nominal
 # alpha line is a level of the line-type scale so it gets a key too.
 ################################################################################
-alpha_lab <- "Nominal α = 0.025"
+# alpha_lab: see the top of the file.
 
 # Legend with every guide on its own row, text at the panel font size.
 legend_rows_theme <- legend_tight +
@@ -1825,7 +2047,7 @@ if (file.exists(results_onerho_path)) {
   onerho_df <- readRDS(results_onerho_path)
   # One A4-sized figure per scenario: s1 = diminishing, s2 = delayed effect.
   for (i in seq_along(scen_levels)) {
-    ggsave(
+    save_fig(
       sprintf("res/plot_one_rho_s%d.png", i),
       plot_one_rho(onerho_df, gsd_multi_df, scen_levels[i]),
       width = 11,
@@ -1894,6 +2116,10 @@ plot_sim_survival <- function() {
                         linewidth = hr)) +
     geom_vline(data = t1_lines, aes(xintercept = t1), linetype = "dotted",
                color = ref_line_col) +
+    # the dotted line is named in the panel, at its foot (no curve there)
+    geom_text(data = t1_lines, aes(x = t1, y = 0.03), label = "t[1]",
+              parse = TRUE, hjust = -0.3, size = ref_text_size,
+              color = ref_line_col, inherit.aes = FALSE) +
     geom_line() +
     facet_wrap(~panel, ncol = 2, dir = "v", labeller = label_parsed) +
     scale_linetype_manual(values = setNames(
@@ -1919,7 +2145,7 @@ plot_sim_survival <- function() {
           legend.key.spacing.x = unit(10, "pt"))
 }
 
-ggsave(
+save_fig(
   "res/plot_sim_survival.png",
   plot_sim_survival(),
   width = fig_width,
