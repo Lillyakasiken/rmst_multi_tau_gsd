@@ -1,5 +1,12 @@
 # rmst_multi_tau_gsd
 
+Code accompanying the paper
+
+> **From design to analysis: the joint distribution of restricted mean survival
+> time statistics across truncation times and analysis stages**
+>
+> Zhixuan Li, Jixian Wang, Anna Wiksten, Ekkehard Glimm
+
 R code for power and sample size of two-arm trials analysed with the
 restricted mean survival time (RMST) under piecewise exponential survival:
 fixed designs, Dunnett-type tests at two truncation times, and two-stage group
