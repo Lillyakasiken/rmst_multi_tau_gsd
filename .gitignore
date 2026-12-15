@@ -1,0 +1,16 @@
+# Simulation results and figures (all scripts write here)
+res/
+
+# Stray R output when scripts are run non-interactively
+Rplots.pdf
+*.Rout
+
+# R session files
+.Rhistory
+.RData
+.Rapp.history
+.Renviron
+.Rproj.user/
+
+# macOS
+.DS_Store
