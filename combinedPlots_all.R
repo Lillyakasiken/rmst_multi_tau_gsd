@@ -797,14 +797,16 @@ plot_example_designs <- function(results_grid) {
     scale_x_continuous(breaks = seq(300, 1000, 100)) +
     geom_vline(xintercept = 700, linetype = "dotted", color = ref_line_col) +
     geom_hline(yintercept = 0.8, linetype = "dotted", color = ref_line_col) +
-    # the reference lines are named in the panel, not in the caption; the
-    # labels go in the waning panel, where the space next to them is empty
+    # the reference lines are named in the panel, not in the caption: N = 700
+    # in both panels, 80% power only in the waning panel (where the space
+    # next to it is empty; the 0.8 gridline is obvious in the other panel)
     geom_text(
-      data = tibble(scenario = factor(levels(plot_data$scenario)[2],
+      data = tibble(scenario = factor(levels(plot_data$scenario)[c(1, 2, 2)],
                                       levels = levels(plot_data$scenario)),
-                    x = c(700, -Inf), y = c(-Inf, 0.8), angle = c(90, 0),
-                    hjust = c(-0.05, -0.05), vjust = c(-0.6, -0.5),
-                    lab = c("N = 700", "80% power")),
+                    x = c(700, 700, -Inf), y = c(-Inf, -Inf, 0.8),
+                    angle = c(90, 90, 0),
+                    hjust = c(-0.05, -0.05, -0.05), vjust = c(-0.6, -0.6, -0.5),
+                    lab = c("N = 700", "N = 700", "80% power")),
       aes(x = x, y = y, label = lab, angle = angle, hjust = hjust, vjust = vjust),
       size = ref_text_size, color = ref_line_col, inherit.aes = FALSE
     ) +
