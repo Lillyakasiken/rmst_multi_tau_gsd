@@ -6,7 +6,7 @@ Code accompanying the paper
 > time statistics across truncation times and analysis stages**
 > [![arXiv](https://img.shields.io/badge/arXiv-2612.25522-b31b1b?logo=arxiv&logoColor=white)](https://doi.org/10.48550/arXiv.2612.25522)
 >
-> Zhixuan Li<sup>1</sup>,
+> Zhixuan Li<sup>1</sup> [![ORCID](https://img.shields.io/badge/ORCID-0009--0004--4194--4849-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0009-0004-4194-4849),
 > Jixian Wang<sup>2</sup> [![ORCID](https://img.shields.io/badge/ORCID-0000--0001--9963--6022-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0000-0001-9963-6022),
 > Anna Wiksten<sup>2</sup> [![ORCID](https://img.shields.io/badge/ORCID-0000--0002--3964--3324-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0000-0002-3964-3324),
 > Ekkehard Glimm<sup>3</sup> [![ORCID](https://img.shields.io/badge/ORCID-0000--0003--3624--961X-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0000-0003-3624-961X)
